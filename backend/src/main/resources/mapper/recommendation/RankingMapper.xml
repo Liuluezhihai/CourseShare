@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.courseshare.recommendation.mapper.RankingMapper">
+
+    <select id="selectRankingPage" resultType="com.courseshare.recommendation.vo.RankedResourceVO">
+        SELECT
+            a.id,
+            a.title,
+            a.summary,
+            a.category_id,
+            c.name AS category_name,
+            a.author_id,
+            u.nickname AS author_name,
+            a.attachment_name,
+            a.attachment_ext,
+            a.attachment_size,
+            a.status,
+            a.view_count,
+            a.download_count,
+            a.published_at,
+            a.created_at,
+            a.updated_at,
+            a.version,
+            COALESCE(r.average_rating, 0.0) AS average_rating,
+            COALESCE(r.rating_count, 0) AS rating_count,
+            COALESCE(f.favorite_count, 0) AS favorite_count,
+            COALESCE(r.review_like_count, 0) AS review_like_count,
+            CASE
+                WHEN #{dateFrom} IS NULL THEN a.view_count
+                ELSE COALESCE(m.view_count, 0)
+            END AS period_view_count,
+            CASE
+                WHEN #{dateFrom} IS NULL THEN a.download_count
+                ELSE COALESCE(m.download_count, 0)
+            END AS period_download_count,
+            COALESCE(f.favorite_count, 0) AS period_favorite_count,
+            COALESCE(r.rating_count, 0) AS period_rating_count,
+            COALESCE(r.average_rating, 0.0) AS period_average_rating,
+            COALESCE(r.review_like_count, 0) AS period_review_like_count,
+            (
+                <choose>
+                    <when test="dimension == 'downloads'">
+                        <choose>
+                            <when test="dateFrom != null">COALESCE(m.download_count, 0)</when>
+                            <otherwise>a.download_count</otherwise>
+                        </choose>
+                    </when>
+                    <when test="dimension == 'favorites'">
+                        COALESCE(f.favorite_count, 0)
+                    </when>
+                    <when test="dimension == 'rating'">
+                        COALESCE(r.average_rating, 0.0)
+                    </when>
+                    <otherwise>
+                        <choose>
+                            <when test="dateFrom != null">
+                                COALESCE(m.view_count, 0)
+                                + COALESCE(m.download_count, 0) * 5
+                            </when>
+                            <otherwise>
+                                a.view_count + a.download_count * 5
+                            </otherwise>
+                        </choose>
+                        + COALESCE(f.favorite_count, 0) * 10
+                        + COALESCE(r.rating_count, 0) * 8
+                        + COALESCE(r.review_like_count, 0) * 2
+                    </otherwise>
+                </choose>
+            ) AS ranking_score,
+            (
+                a.view_count
+                + a.download_count * 5
+                + COALESCE(f.favorite_count, 0) * 10
+                + COALESCE(r.rating_count, 0) * 8
+                + COALESCE(r.review_like_count, 0) * 2
+            ) AS popular_score
+        FROM cms_article a
+        INNER JOIN sys_user u ON u.id = a.author_id
+        INNER JOIN cms_category c
+            ON c.id = a.category_id
+           AND c.status = 1
+           AND c.deleted = 0
+        LEFT JOIN (
+            SELECT
+                resource_id,
+                SUM(view_count) AS view_count,
+                SUM(download_count) AS download_count
+            FROM cms_resource_daily_metric
+            <if test="dateFrom != null">
+                WHERE metric_date &gt;= DATE(#{dateFrom})
+            </if>
+            GROUP BY resource_id
+        ) m ON m.resource_id = a.id
+        LEFT JOIN (
+            SELECT resource_id, COUNT(*) AS favorite_count
+            FROM cms_resource_favorite
+            <if test="dateFrom != null">
+                WHERE created_at &gt;= #{dateFrom}
+            </if>
+            GROUP BY resource_id
+        ) f ON f.resource_id = a.id
+        LEFT JOIN (
+            SELECT
+                resource_id,
+                COUNT(*) AS rating_count,
+                ROUND(AVG(score), 2) AS average_rating,
+                SUM(like_count) AS review_like_count
+            FROM cms_resource_review
+            WHERE status = 1
+            <if test="dateFrom != null">
+                AND created_at &gt;= #{dateFrom}
+            </if>
+            GROUP BY resource_id
+        ) r ON r.resource_id = a.id
+        WHERE a.deleted = 0
+          AND a.status = 2
+        <if test="dimension == 'rating'">
+            AND COALESCE(r.rating_count, 0) &gt; 0
+        </if>
+        ORDER BY ranking_score DESC, a.published_at DESC, a.id DESC
+    </select>
+
+    <insert id="incrementDailyView">
+        INSERT INTO cms_resource_daily_metric (
+            resource_id,
+            metric_date,
+            view_count,
+            download_count,
+            created_at,
+            updated_at
+        ) VALUES (
+            #{resourceId},
+            CURRENT_DATE,
+            1,
+            0,
+            CURRENT_TIMESTAMP(3),
+            CURRENT_TIMESTAMP(3)
+        )
+        ON DUPLICATE KEY UPDATE
+            view_count = view_count + 1,
+            updated_at = CURRENT_TIMESTAMP(3)
+    </insert>
+
+    <insert id="incrementDailyDownload">
+        INSERT INTO cms_resource_daily_metric (
+            resource_id,
+            metric_date,
+            view_count,
+            download_count,
+            created_at,
+            updated_at
+        ) VALUES (
+            #{resourceId},
+            CURRENT_DATE,
+            0,
+            1,
+            CURRENT_TIMESTAMP(3),
+            CURRENT_TIMESTAMP(3)
+        )
+        ON DUPLICATE KEY UPDATE
+            download_count = download_count + 1,
+            updated_at = CURRENT_TIMESTAMP(3)
+    </insert>
+</mapper>

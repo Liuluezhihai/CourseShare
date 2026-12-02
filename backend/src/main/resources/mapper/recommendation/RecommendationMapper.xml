@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.courseshare.recommendation.mapper.RecommendationMapper">
+
+    <sql id="publicResourceColumns">
+        a.id,
+        a.title,
+        a.summary,
+        a.category_id,
+        c.name AS category_name,
+        a.author_id,
+        u.nickname AS author_name,
+        a.attachment_name,
+        a.attachment_ext,
+        a.attachment_size,
+        a.status,
+        a.view_count,
+        a.download_count,
+        a.published_at,
+        a.created_at,
+        a.updated_at,
+        a.version,
+        COALESCE(r.average_rating, 0.0) AS average_rating,
+        COALESCE(r.rating_count, 0) AS rating_count,
+        COALESCE(f.favorite_count, 0) AS favorite_count,
+        COALESCE(r.review_like_count, 0) AS review_like_count,
+        (
+            a.view_count
+            + a.download_count * 5
+            + COALESCE(f.favorite_count, 0) * 10
+            + COALESCE(r.rating_count, 0) * 8
+            + COALESCE(r.review_like_count, 0) * 2
+        ) AS popular_score
+    </sql>
+
+    <sql id="publicResourceJoins">
+        INNER JOIN sys_user u ON u.id = a.author_id
+        INNER JOIN cms_category c
+            ON c.id = a.category_id
+           AND c.status = 1
+           AND c.deleted = 0
+        LEFT JOIN (
+            SELECT resource_id, COUNT(*) AS favorite_count
+            FROM cms_resource_favorite
+            GROUP BY resource_id
+        ) f ON f.resource_id = a.id
+        LEFT JOIN (
+            SELECT
+                resource_id,
+                COUNT(*) AS rating_count,
+                ROUND(AVG(score), 2) AS average_rating,
+                SUM(like_count) AS review_like_count
+            FROM cms_resource_review
+            WHERE status = 1
+            GROUP BY resource_id
+        ) r ON r.resource_id = a.id
+    </sql>
+
+    <sql id="userExclusions">
+        <if test="userId != null">
+            AND NOT EXISTS (
+                SELECT 1
+                FROM user_resource_learning l
+                WHERE l.user_id = #{userId}
+                  AND l.resource_id = a.id
+                  AND l.status IN (2, 3)
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM learning_plan_item i
+                INNER JOIN learning_plan p ON p.id = i.plan_id
+                WHERE p.user_id = #{userId}
+                  AND p.status = 1
+                  AND i.resource_id = a.id
+            )
+        </if>
+    </sql>
+
+    <select id="selectRecentInterests" resultType="com.courseshare.recommendation.vo.ResourceInterestVO">
+        SELECT
+            a.id AS resource_id,
+            a.title,
+            a.category_id,
+            c.name AS category_name,
+            SUM(
+                CASE act.action_type
+                    WHEN 'VIEW' THEN 1
+                    WHEN 'DOWNLOAD' THEN 2
+                    WHEN 'FAVORITE' THEN 3
+                    WHEN 'ADD_TO_PLAN' THEN 3
+                    WHEN 'COMPLETE' THEN 4
+                    ELSE 0
+                END
+            ) AS weight,
+            MAX(act.created_at) AS last_activity_at
+        FROM user_resource_activity act
+        INNER JOIN cms_article a ON a.id = act.resource_id
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        WHERE act.user_id = #{userId}
+          AND act.created_at &gt;= DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 30 DAY)
+        GROUP BY a.id, a.title, a.category_id, c.name
+        ORDER BY last_activity_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectCandidatesByIds" resultType="com.courseshare.recommendation.vo.RecommendationCandidateVO">
+        SELECT
+            <include refid="publicResourceColumns"/>
+        FROM cms_article a
+        <include refid="publicResourceJoins"/>
+        WHERE a.deleted = 0
+          AND a.status = 2
+          AND a.id IN
+        <foreach collection="resourceIds" item="resourceId" open="(" separator="," close=")">
+            #{resourceId}
+        </foreach>
+        <include refid="userExclusions"/>
+    </select>
+
+    <select id="selectFallbackPage" resultType="com.courseshare.recommendation.vo.RecommendationCandidateVO">
+        SELECT
+            <include refid="publicResourceColumns"/>,
+            <choose>
+                <when test="userId != null">COALESCE(i.interest_weight, 0)</when>
+                <otherwise>0</otherwise>
+            </choose> AS interest_weight
+        FROM cms_article a
+        <include refid="publicResourceJoins"/>
+        <if test="userId != null">
+            LEFT JOIN (
+                SELECT
+                    a2.category_id,
+                    SUM(
+                        CASE act.action_type
+                            WHEN 'VIEW' THEN 1
+                            WHEN 'DOWNLOAD' THEN 2
+                            WHEN 'FAVORITE' THEN 3
+                            WHEN 'ADD_TO_PLAN' THEN 3
+                            WHEN 'COMPLETE' THEN 4
+                            ELSE 0
+                        END
+                    ) AS interest_weight
+                FROM user_resource_activity act
+                INNER JOIN cms_article a2 ON a2.id = act.resource_id
+                WHERE act.user_id = #{userId}
+                  AND act.created_at &gt;= DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 30 DAY)
+                GROUP BY a2.category_id
+            ) i ON i.category_id = a.category_id
+        </if>
+        WHERE a.deleted = 0
+          AND a.status = 2
+        <include refid="userExclusions"/>
+        ORDER BY
+        <if test="userId != null">COALESCE(i.interest_weight, 0) DESC,</if>
+        (
+            a.view_count
+            + a.download_count * 5
+            + COALESCE(f.favorite_count, 0) * 10
+            + COALESCE(r.rating_count, 0) * 8
+            + COALESCE(r.review_like_count, 0) * 2
+        ) DESC,
+        COALESCE(r.average_rating, 0.0) DESC,
+        a.published_at DESC,
+        a.id DESC
+    </select>
+
+    <select id="selectPublishedResourceIds" resultType="java.lang.Long">
+        SELECT id
+        FROM cms_article
+        WHERE status = 2
+          AND deleted = 0
+        ORDER BY id
+    </select>
+</mapper>

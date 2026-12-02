@@ -22,7 +22,8 @@ INSERT INTO sys_permission (id, code, name, module, http_method, path, descripti
     (13, 'category:manage', '分类管理', 'category', NULL, '/api/admin/categories/**', '维护分类树', 1),
     (14, 'user:manage', '用户与角色管理', 'user', NULL, '/api/admin/users/**', '维护用户状态和角色', 1),
     (15, 'log:view', '查看操作日志', 'log', 'GET', '/api/admin/logs', '查看操作审计日志', 1),
-    (16, 'review:moderate', '管理资源评价', 'review', 'PATCH', '/api/admin/reviews/{id}/visibility', '隐藏或恢复资源评价', 1);
+    (16, 'review:moderate', '管理资源评价', 'review', 'PATCH', '/api/admin/reviews/{id}/visibility', '隐藏或恢复资源评价', 1),
+    (17, 'recommendation:rebuild', '重建推荐向量', 'recommendation', 'POST', '/api/admin/recommendations/rebuild-embeddings', '重建资源的 Embeddings 与 Qdrant 索引', 1);
 
 INSERT INTO sys_role_permission (role_id, permission_id)
 SELECT r.id, p.id

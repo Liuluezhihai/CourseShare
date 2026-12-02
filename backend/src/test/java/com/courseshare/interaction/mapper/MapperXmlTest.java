@@ -18,7 +18,13 @@ class MapperXmlTest {
                 "mapper/interaction/ResourceFavoriteMapper.xml",
                 "mapper/interaction/ResourceReviewMapper.xml",
                 "mapper/interaction/ReviewLikeMapper.xml",
-                "mapper/resource/CmsArticleMapper.xml"
+                "mapper/resource/CmsArticleMapper.xml",
+                "mapper/learning/UserResourceLearningMapper.xml",
+                "mapper/learning/LearningPlanMapper.xml",
+                "mapper/learning/LearningActivityMapper.xml",
+                "mapper/recommendation/RankingMapper.xml",
+                "mapper/recommendation/RecommendationMapper.xml",
+                "mapper/recommendation/ResourceEmbeddingMapper.xml"
         );
         Configuration configuration = new Configuration();
         configuration.setMapUnderscoreToCamelCase(true);
@@ -38,6 +44,18 @@ class MapperXmlTest {
         ));
         assertTrue(configuration.hasStatement(
                 "com.courseshare.resource.mapper.CmsArticleMapper.selectDiscoverPage"
+        ));
+        assertTrue(configuration.hasStatement(
+                "com.courseshare.learning.mapper.UserResourceLearningMapper.upsertHeartbeat"
+        ));
+        assertTrue(configuration.hasStatement(
+                "com.courseshare.learning.mapper.LearningPlanMapper.recomputePlanStatus"
+        ));
+        assertTrue(configuration.hasStatement(
+                "com.courseshare.recommendation.mapper.RankingMapper.selectRankingPage"
+        ));
+        assertTrue(configuration.hasStatement(
+                "com.courseshare.recommendation.mapper.RecommendationMapper.selectFallbackPage"
         ));
     }
 }

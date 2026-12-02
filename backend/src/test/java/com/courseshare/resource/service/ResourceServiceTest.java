@@ -3,9 +3,12 @@ package com.courseshare.resource.service;
 import com.courseshare.category.service.CategoryService;
 import com.courseshare.common.exception.BusinessException;
 import com.courseshare.common.exception.ErrorCode;
+import com.courseshare.learning.service.LearningActivityService;
 import com.courseshare.resource.entity.CmsArticle;
 import com.courseshare.resource.mapper.CmsArticleMapper;
 import com.courseshare.resource.model.ResourceStatus;
+import com.courseshare.recommendation.service.RecommendationIndexService;
+import com.courseshare.recommendation.service.ResourceMetricService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -16,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class ResourceServiceTest {
@@ -26,6 +30,12 @@ class ResourceServiceTest {
     private CategoryService categoryService;
     @Mock
     private FileService fileService;
+    @Mock
+    private LearningActivityService activityService;
+    @Mock
+    private ResourceMetricService metricService;
+    @Mock
+    private RecommendationIndexService recommendationIndexService;
     @InjectMocks
     private ResourceService resourceService;
 
@@ -75,6 +85,21 @@ class ResourceServiceTest {
         assertEquals(ResourceStatus.PUBLISHED, article.getStatus());
         assertEquals(2L, article.getAuditBy());
         assertEquals(true, article.getPublishedAt() != null);
+        verify(recommendationIndexService).scheduleSync(7L);
+    }
+
+    @Test
+    void publicDetailRecordsDailyViewMetric() {
+        com.courseshare.resource.vo.ResourceDetailVO detail =
+                new com.courseshare.resource.vo.ResourceDetailVO();
+        detail.setId(7L);
+        detail.setViewCount(10L);
+        when(articleMapper.selectResourceDetail(7L, true)).thenReturn(detail);
+        when(articleMapper.incrementViewCount(7L)).thenReturn(1);
+
+        resourceService.publicDetail(7L);
+
+        verify(metricService).recordView(7L);
     }
 
     private CmsArticle article(Long id, Long authorId, int status, int version) {

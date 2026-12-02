@@ -316,6 +316,164 @@ Body 为 `{ "version": 2 }`。
 
 返回 `DiscoverResourceVO`，包含平均分、评分人数、收藏数、评价获赞数和综合热度。
 
+## 全站榜单
+
+### GET `/rankings`
+
+公开接口。参数：
+
+| 参数 | 可选值 | 默认值 |
+|---|---|---|
+| `dimension` | `popular`、`downloads`、`favorites`、`rating` | `popular` |
+| `window` | `7d`、`30d`、`all` | `30d` |
+| `page` / `size` | 分页参数 | `1` / `10` |
+
+返回分页榜单，记录额外包含 `rank`、时间窗口指标、`rankingScore`、`rankingReason` 和 `window`。
+
+- 综合热度：浏览 + 5×下载 + 10×收藏 + 8×评分人数 + 2×评价获赞。
+- 下载维度：近期使用每日指标，全部时间使用资源累计下载数。
+- 收藏和评分：按记录 `created_at` 过滤时间窗口。
+- 近期浏览和下载从每日指标功能上线后开始统计，升级前的数据无法回溯到具体日期。
+
+## 个性化推荐
+
+### GET `/recommendations`
+
+可选登录，参数 `page`、`size`。返回：
+
+```json
+{
+  "resources": {
+    "records": [],
+    "total": 2,
+    "page": 1,
+    "size": 12,
+    "pages": 1
+  },
+  "mode": "semantic",
+  "personalized": true,
+  "message": "根据最近 30 天的学习与收藏行为生成个性化推荐"
+}
+```
+
+模式：
+
+- `semantic`：最近 20 条行为生成兴趣向量，从 Qdrant 召回候选，按 70% 语义相似度、20% 综合质量、10% 新鲜度排序。
+- `fallback`：AI 或 Qdrant 不可用、兴趣向量不足时，按近期分类兴趣、热度和评分回退。
+- `guest`：游客使用通用质量与新鲜度推荐。
+
+所有候选都会回到 MySQL 校验资源已发布、未删除、分类启用，并排除账号已在学习、已完成以及已加入进行中计划的资源。语义推荐首位候选同分类最多两条。
+
+## 推荐向量管理
+
+### POST `/admin/recommendations/rebuild-embeddings`
+
+权限：`recommendation:rebuild`。异步重建全部已发布资源的 Embeddings 和 Qdrant 索引。模型或维度不一致时会重建 Collection。
+
+### GET `/admin/recommendations/status`
+
+权限：`recommendation:rebuild`。返回 AI/Qdrant 配置状态、已发布总数、同步/待处理/失败数量、模型、维度、Collection 和重建进度。
+
+## 我的学习
+
+以下接口均要求登录。学习笔记只返回给记录所有者，学习接口不写入操作日志，避免私有笔记进入审计参数。
+
+### GET `/me/learning/summary`
+
+返回累计学习秒数、想学习/在学习/已完成数量，以及进行中计划数量。
+
+### GET `/me/learning/resources`
+
+分页参数：`status`（1 想学习、2 在学习、3 已完成）、`keyword`、`page`、`size`。返回资源信息、学习状态、累计秒数、笔记摘要、最近学习时间和资源当前是否可学习。
+
+### GET `/me/learning/{resourceId}`
+
+返回完整学习记录，包括完整私有笔记。没有记录时返回 404。
+
+### PUT `/me/learning/{resourceId}`
+
+不存在记录时可用于首次创建；新记录使用 `version: 0`。
+
+```json
+{
+  "status": 2,
+  "learningSeconds": 1200,
+  "note": "# 复习重点\n\n这里是只有本人可见的 Markdown 笔记。",
+  "version": 3
+}
+```
+
+- 状态：1 想学习、2 在学习、3 已完成。
+- `learningSeconds` 是修正后的累计总秒数，不是增量。
+- `note` 最长 20,000 字符；传空字符串可清空。
+- 资源下架后不能增加学习时长、切换状态或重新完成，只能查看笔记和下调已有学习时长。
+- 标记完成会同步当前账号所有进行中计划中的对应计划项。
+
+### POST `/me/learning/{resourceId}/heartbeat`
+
+```json
+{ "seconds": 30 }
+```
+
+仅登录用户可调用。单次允许 1–60 秒，服务端按增量原子累加。前端应每 30 秒发送一次，并且只在详情页位于前台时发送；首次有效心跳会自动把“想学习”记录转为“在学习”。
+
+### DELETE `/me/learning/{resourceId}`
+
+清除本人对应资源的学习时长和笔记。计划项仍保留。
+
+## 学习计划
+
+计划状态：1 进行中、2 已完成、3 已归档。计划项全部完成时自动转为已完成；向已完成计划加入新资源时自动恢复进行中。归档通过 DELETE 实现，保留计划、顺序和下架资源标题快照。
+
+### GET `/me/plans`
+
+分页参数：`status`、`page`、`size`。返回计划名称、目标日期、状态、版本、完成数、总数、进度和逾期状态。
+
+### POST `/me/plans`
+
+```json
+{ "name": "一周掌握 Spring MVC", "targetDate": "2026-12-31" }
+```
+
+### GET `/me/plans/{planId}`
+
+返回计划详情和按顺序排列的计划项。计划项包含当前可用性；资源下架后标题使用加入计划时的快照。
+
+### PUT `/me/plans/{planId}`
+
+```json
+{
+  "name": "一周掌握 Spring MVC",
+  "targetDate": "2026-12-31",
+  "status": 1,
+  "version": 4
+}
+```
+
+### DELETE `/me/plans/{planId}`
+
+归档本人计划，幂等。
+
+### PUT `/me/plans/{planId}/items`
+
+按数组顺序替换计划资源，保留仍在列表中的已完成项。
+
+```json
+{ "resourceIds": [12, 7, 19], "version": 2 }
+```
+
+### PATCH `/me/plans/{planId}/items/{resourceId}`
+
+```json
+{ "completed": true, "version": 3 }
+```
+
+勾选完成会同步资源学习状态为已完成；取消完成会把资源恢复为在学习。已下架资源可以取消完成，但不能重新勾选完成。
+
+### POST `/me/plans/{planId}/encouragement`
+
+第一阶段返回服务端本地模板文案，不调用外部 AI。后续 AI 阶段可复用同一接口增加缓存和模型回退。
+
 ## 错误码
 
 | HTTP | code | 场景 |

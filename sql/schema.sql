@@ -5,6 +5,12 @@ CREATE DATABASE IF NOT EXISTS courseshare
 USE courseshare;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS user_resource_activity;
+DROP TABLE IF EXISTS learning_plan_item;
+DROP TABLE IF EXISTS learning_plan;
+DROP TABLE IF EXISTS user_resource_learning;
+DROP TABLE IF EXISTS cms_resource_daily_metric;
+DROP TABLE IF EXISTS cms_resource_embedding;
 DROP TABLE IF EXISTS cms_review_like;
 DROP TABLE IF EXISTS cms_resource_review;
 DROP TABLE IF EXISTS cms_resource_favorite;
@@ -148,6 +154,111 @@ CREATE TABLE cms_article (
         (attachment_path IS NULL AND attachment_name IS NULL)
         OR (attachment_path IS NOT NULL AND attachment_name IS NOT NULL)
     )
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE user_resource_learning (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    resource_id BIGINT UNSIGNED NOT NULL,
+    status TINYINT NOT NULL DEFAULT 1,
+    learning_seconds BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    note MEDIUMTEXT NULL,
+    last_studied_at DATETIME(3) NULL,
+    completed_at DATETIME(3) NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_learning_user_resource (user_id, resource_id),
+    KEY idx_learning_user_status (user_id, status, updated_at),
+    KEY idx_learning_user_recent (user_id, last_studied_at),
+    CONSTRAINT fk_learning_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_learning_resource FOREIGN KEY (resource_id) REFERENCES cms_article (id) ON DELETE CASCADE,
+    CONSTRAINT chk_learning_status CHECK (status IN (1, 2, 3))
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE learning_plan (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    target_date DATE NULL,
+    status TINYINT NOT NULL DEFAULT 1,
+    version INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_plan_user_status (user_id, status, updated_at),
+    KEY idx_plan_user_target (user_id, target_date),
+    CONSTRAINT fk_plan_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE CASCADE,
+    CONSTRAINT chk_plan_status CHECK (status IN (1, 2, 3))
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE learning_plan_item (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    plan_id BIGINT UNSIGNED NOT NULL,
+    resource_id BIGINT UNSIGNED NOT NULL,
+    resource_title_snapshot VARCHAR(200) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    completed TINYINT NOT NULL DEFAULT 0,
+    completed_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_plan_item_resource (plan_id, resource_id),
+    KEY idx_plan_item_order (plan_id, sort_order),
+    CONSTRAINT fk_plan_item_plan FOREIGN KEY (plan_id) REFERENCES learning_plan (id) ON DELETE CASCADE,
+    CONSTRAINT fk_plan_item_resource FOREIGN KEY (resource_id) REFERENCES cms_article (id) ON DELETE RESTRICT,
+    CONSTRAINT chk_plan_item_sort CHECK (sort_order >= 0),
+    CONSTRAINT chk_plan_item_completed CHECK (completed IN (0, 1))
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE user_resource_activity (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    resource_id BIGINT UNSIGNED NOT NULL,
+    action_type VARCHAR(20) NOT NULL,
+    activity_date DATE NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_activity_daily (user_id, resource_id, action_type, activity_date),
+    KEY idx_activity_user_recent (user_id, created_at),
+    KEY idx_activity_resource_recent (resource_id, created_at),
+    CONSTRAINT fk_activity_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_activity_resource FOREIGN KEY (resource_id) REFERENCES cms_article (id) ON DELETE CASCADE,
+    CONSTRAINT chk_activity_type CHECK (
+        action_type IN ('VIEW', 'DOWNLOAD', 'FAVORITE', 'ADD_TO_PLAN', 'COMPLETE')
+    )
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE cms_resource_daily_metric (
+    resource_id BIGINT UNSIGNED NOT NULL,
+    metric_date DATE NOT NULL,
+    view_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    download_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (resource_id, metric_date),
+    KEY idx_daily_metric_date (metric_date, resource_id),
+    CONSTRAINT fk_daily_metric_resource FOREIGN KEY (resource_id) REFERENCES cms_article (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+
+CREATE TABLE cms_resource_embedding (
+    resource_id BIGINT UNSIGNED NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    embedding_model VARCHAR(100) NOT NULL,
+    dimensions INT UNSIGNED NOT NULL,
+    qdrant_collection VARCHAR(100) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    error_message VARCHAR(500) NULL,
+    last_attempt_at DATETIME(3) NULL,
+    synced_at DATETIME(3) NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (resource_id),
+    KEY idx_embedding_status (status, updated_at),
+    KEY idx_embedding_model (embedding_model, dimensions),
+    CONSTRAINT fk_embedding_resource FOREIGN KEY (resource_id) REFERENCES cms_article (id) ON DELETE CASCADE,
+    CONSTRAINT chk_embedding_status CHECK (status IN ('PENDING', 'SYNCED', 'FAILED'))
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE cms_resource_favorite (

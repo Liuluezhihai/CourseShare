@@ -1,6 +1,6 @@
 # CourseShare 学习资源分享平台
 
-基于传统 Spring Framework 6 + Spring MVC + MyBatis-Plus 的 WAR 项目，配套 Vue 3 管理门户。项目实现资源发布、审核、上下架、分类、RBAC、检索、下载、收藏、浏览历史、评价点赞、发现榜单、操作日志和 MyBatis-Plus 高级特性。
+基于传统 Spring Framework 6 + Spring MVC + MyBatis-Plus 的 WAR 项目，配套 Vue 3 管理门户。项目实现资源发布、审核、上下架、分类、RBAC、检索、下载、收藏、浏览历史、评价点赞、多窗口榜单、语义推荐、操作日志、账号级学习中心和学习计划。
 
 ## 目录
 
@@ -22,6 +22,15 @@ CourseShare
    ```sql
    SOURCE sql/schema.sql;
    SOURCE sql/data.sql;
+   SOURCE sql/seed-long-articles.sql;
+   SOURCE sql/seed-demo-volume.sql;
+   ```
+
+   已有数据库升级学习中心时，再执行：
+
+   ```sql
+   SOURCE sql/migration-learning.sql;
+   SOURCE sql/migration-rankings-recommendations.sql;
    ```
 
 3. 将 `backend/src/main/resources/application-local.properties.example` 复制为同目录下的 `application-local.properties`，填写数据库和附件目录。
@@ -66,18 +75,35 @@ jdbc.username=root
 jdbc.password=root
 storage.root=./data/uploads
 upload.max-size=52428800
+
+ai.base-url=http://localhost:11434/v1
+ai.api-key=
+ai.embedding-model=your-embedding-model
+ai.embedding-dimensions=1024
+
+qdrant.enabled=true
+qdrant.url=http://localhost:6333
+qdrant.collection=courseshare_resources
 ```
 
 附件目录必须位于 Tomcat Web 根目录之外。生产环境请通过 JVM 系统属性或环境变量覆盖数据库口令，不要提交真实凭据。
 
 ## 验收重点
 
-- 用户、角色、权限、分类、资源、收藏、评价、点赞和日志十一表关系完整。
+- 用户、角色、权限、分类、资源、收藏、评价、点赞、日志、学习中心和推荐索引十七表关系完整。
 - 资源状态采用专用接口，包含归属校验、乐观锁和批量发布事务。
 - 分类最多三级，支持循环检测、级联停用和删除保护。
 - 门户资源查询使用一条 count 与一条联表数据查询，避免 N+1。
 - 上传扩展名白名单、路径规范化、安全下载、日志脱敏和统一异常。
 - 前端提供资源门户、创作中心、控制台、审核、分类、用户、日志及错误状态页面。
 - 收藏按账号持久化，浏览历史保存在当前浏览器，发现页提供热度、评分和评价点赞榜单。
+- 学习中心提供三种学习状态、详情页心跳时长、20,000 字符私有笔记和可排序计划。
+- 学习计划支持完成状态双向同步、自动结束、恢复进行中和归档；资源下架后保留计划项标题。
+- 榜单支持综合热度、下载、收藏、评分四个维度及 7 天、30 天、全部时间窗口。
+- 发现页支持 Embeddings + Qdrant 语义推荐，外部服务故障时自动回退到分类、热度和评分。
+- 管理员可查看向量同步状态并重建全部资源索引；发布和下架在数据库提交后异步同步向量。
+- `seed-long-articles.sql` 提供 6 篇结构化长文章，便于验证搜索、Markdown 展示和语义推荐。
 - 当前已有数据库升级时执行 `sql/migration-interactions.sql`。
+- 已有数据库升级学习中心时执行 `sql/migration-learning.sql`。
+- 已有数据库升级榜单与推荐时执行 `sql/migration-rankings-recommendations.sql`。
 

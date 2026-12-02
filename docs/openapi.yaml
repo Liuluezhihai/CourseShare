@@ -748,6 +748,330 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Success'
+  /me/learning/summary:
+    get:
+      tags: [Learning]
+      summary: 当前账号学习概览
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/learning/resources:
+    get:
+      tags: [Learning]
+      summary: 分页筛选学习资源
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: integer
+            enum: [1, 2, 3]
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/learning/{resourceId}:
+    parameters:
+      - name: resourceId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [Learning]
+      summary: 读取完整学习记录与私有笔记
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Learning]
+      summary: 创建或修正学习状态、累计时长和笔记
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                status:
+                  type: integer
+                  enum: [1, 2, 3]
+                learningSeconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                note:
+                  type: string
+                  maxLength: 20000
+                version:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Learning]
+      summary: 清除本人学习记录
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /me/learning/{resourceId}/heartbeat:
+    post:
+      tags: [Learning]
+      summary: 累加前台页面学习时长
+      parameters:
+        - name: resourceId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seconds]
+              properties:
+                seconds:
+                  type: integer
+                  minimum: 1
+                  maximum: 60
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /me/plans:
+    get:
+      tags: [Learning Plans]
+      summary: 分页查询学习计划
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: integer
+            enum: [1, 2, 3]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+    post:
+      tags: [Learning Plans]
+      summary: 创建学习计划
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                targetDate:
+                  type: string
+                  format: date
+      responses:
+        '201':
+          $ref: '#/components/responses/Success'
+  /me/plans/{planId}:
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [Learning Plans]
+      summary: 学习计划详情与排序资源
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Learning Plans]
+      summary: 更新名称、目标日期或计划状态
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, status, version]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                targetDate:
+                  type: string
+                  format: date
+                status:
+                  type: integer
+                  enum: [1, 2, 3]
+                version:
+                  type: integer
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Learning Plans]
+      summary: 归档学习计划
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /me/plans/{planId}/items:
+    put:
+      tags: [Learning Plans]
+      summary: 替换并排序计划资源
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resourceIds, version]
+              properties:
+                resourceIds:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: integer
+                    format: int64
+                version:
+                  type: integer
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /me/plans/{planId}/items/{resourceId}:
+    patch:
+      tags: [Learning Plans]
+      summary: 更新计划项完成状态
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: resourceId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [completed, version]
+              properties:
+                completed:
+                  type: boolean
+                version:
+                  type: integer
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /me/plans/{planId}/encouragement:
+    post:
+      tags: [Learning Plans]
+      summary: 获取计划鼓励语
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /rankings:
+    get:
+      tags: [Rankings]
+      summary: 多维度全站榜单
+      security: []
+      parameters:
+        - name: dimension
+          in: query
+          schema:
+            type: string
+            enum: [popular, downloads, favorites, rating]
+            default: popular
+        - name: window
+          in: query
+          schema:
+            type: string
+            enum: [7d, 30d, all]
+            default: 30d
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /recommendations:
+    get:
+      tags: [Recommendations]
+      summary: 个性化或游客回退推荐
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /admin/recommendations/rebuild-embeddings:
+    post:
+      tags: [Recommendation Admin]
+      summary: 异步重建资源向量索引
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/recommendations/status:
+    get:
+      tags: [Recommendation Admin]
+      summary: 查看向量配置、同步和重建状态
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     cookieAuth:
@@ -882,6 +1206,237 @@ components:
           schema:
             $ref: '#/components/schemas/ApiResponse'
   schemas:
+    RankedResource:
+      allOf:
+        - $ref: '#/components/schemas/DiscoverResource'
+        - type: object
+          properties:
+            rank:
+              type: integer
+            periodViewCount:
+              type: integer
+              format: int64
+            periodDownloadCount:
+              type: integer
+              format: int64
+            periodFavoriteCount:
+              type: integer
+              format: int64
+            periodRatingCount:
+              type: integer
+              format: int64
+            periodAverageRating:
+              type: number
+            periodReviewLikeCount:
+              type: integer
+              format: int64
+            rankingScore:
+              type: number
+            rankingReason:
+              type: string
+            window:
+              type: string
+              enum: [7d, 30d, all]
+    RecommendedResource:
+      allOf:
+        - $ref: '#/components/schemas/DiscoverResource'
+        - type: object
+          properties:
+            rank:
+              type: integer
+            recommendationScore:
+              type: number
+            recommendationReason:
+              type: string
+            semantic:
+              type: boolean
+    RecommendationFeed:
+      type: object
+      properties:
+        resources:
+          type: object
+          properties:
+            records:
+              type: array
+              items:
+                $ref: '#/components/schemas/RecommendedResource'
+            total:
+              type: integer
+              format: int64
+            page:
+              type: integer
+              format: int64
+            size:
+              type: integer
+              format: int64
+            pages:
+              type: integer
+              format: int64
+        mode:
+          type: string
+          enum: [semantic, fallback, guest]
+        personalized:
+          type: boolean
+        message:
+          type: string
+    EmbeddingStatus:
+      type: object
+      properties:
+        aiConfigured:
+          type: boolean
+        qdrantConfigured:
+          type: boolean
+        rebuilding:
+          type: boolean
+        totalPublished:
+          type: integer
+          format: int64
+        syncedCount:
+          type: integer
+          format: int64
+        pendingCount:
+          type: integer
+          format: int64
+        failedCount:
+          type: integer
+          format: int64
+        embeddingModel:
+          type: string
+        dimensions:
+          type: integer
+        collection:
+          type: string
+        lastStartedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastCompletedAt:
+          type: string
+          format: date-time
+          nullable: true
+        processed:
+          type: integer
+        rebuildTotal:
+          type: integer
+        rebuildFailed:
+          type: integer
+    RebuildAccepted:
+      type: object
+      properties:
+        started:
+          type: boolean
+        totalPublished:
+          type: integer
+          format: int64
+        message:
+          type: string
+    LearningSummary:
+      type: object
+      properties:
+        totalLearningSeconds:
+          type: integer
+          format: int64
+        wishCount:
+          type: integer
+          format: int64
+        inProgressCount:
+          type: integer
+          format: int64
+        completedCount:
+          type: integer
+          format: int64
+        activePlanCount:
+          type: integer
+          format: int64
+    LearningResource:
+      allOf:
+        - $ref: '#/components/schemas/ResourceListItem'
+        - type: object
+          properties:
+            learningStatus:
+              type: integer
+              enum: [1, 2, 3]
+            learningSeconds:
+              type: integer
+              format: int64
+            note:
+              type: string
+              nullable: true
+            lastStudiedAt:
+              type: string
+              format: date-time
+              nullable: true
+            completedAt:
+              type: string
+              format: date-time
+              nullable: true
+            learningVersion:
+              type: integer
+            resourceAvailable:
+              type: boolean
+    LearningPlan:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        targetDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: integer
+          enum: [1, 2, 3]
+        version:
+          type: integer
+        itemCount:
+          type: integer
+          format: int64
+        completedCount:
+          type: integer
+          format: int64
+        progress:
+          type: integer
+        overdue:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    LearningPlanItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        resourceId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        sortOrder:
+          type: integer
+        completed:
+          type: boolean
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        resourceAvailable:
+          type: boolean
+    LearningPlanDetail:
+      allOf:
+        - $ref: '#/components/schemas/LearningPlan'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LearningPlanItem'
     ApiResponse:
       type: object
       required: [code, message, requestId]

@@ -12,6 +12,7 @@ import com.courseshare.interaction.mapper.ResourceReviewMapper;
 import com.courseshare.interaction.mapper.ReviewLikeMapper;
 import com.courseshare.interaction.vo.ReviewStatsVO;
 import com.courseshare.interaction.vo.ReviewVO;
+import com.courseshare.learning.service.LearningActivityService;
 import com.courseshare.resource.mapper.CmsArticleMapper;
 import com.courseshare.resource.vo.DiscoverResourceVO;
 import com.courseshare.resource.vo.ResourceDetailVO;
@@ -43,6 +44,8 @@ class InteractionServiceTest {
     private ResourceReviewMapper reviewMapper;
     @Mock
     private ReviewLikeMapper likeMapper;
+    @Mock
+    private LearningActivityService activityService;
     @InjectMocks
     private FavoriteService favoriteService;
     @InjectMocks

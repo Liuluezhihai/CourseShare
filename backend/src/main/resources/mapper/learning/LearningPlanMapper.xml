@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.courseshare.learning.mapper.LearningPlanMapper">
+
+    <sql id="planColumns">
+        p.id,
+        p.name,
+        p.target_date,
+        p.status,
+        p.version,
+        COALESCE(s.item_count, 0) AS item_count,
+        COALESCE(s.completed_count, 0) AS completed_count,
+        CASE
+            WHEN COALESCE(s.item_count, 0) = 0 THEN 0
+            ELSE ROUND(COALESCE(s.completed_count, 0) * 100 / s.item_count)
+        END AS progress,
+        (
+            p.status = 1
+            AND p.target_date IS NOT NULL
+            AND p.target_date &lt; CURRENT_DATE
+        ) AS overdue,
+        p.created_at,
+        p.updated_at
+    </sql>
+
+    <select id="selectPlanPage" resultType="com.courseshare.learning.vo.LearningPlanVO">
+        SELECT
+        <include refid="planColumns"/>
+        FROM learning_plan p
+        LEFT JOIN (
+            SELECT
+                plan_id,
+                COUNT(*) AS item_count,
+                SUM(completed = 1) AS completed_count
+            FROM learning_plan_item
+            GROUP BY plan_id
+        ) s ON s.plan_id = p.id
+        WHERE p.user_id = #{userId}
+        <if test="query.status != null">
+            AND p.status = #{query.status}
+        </if>
+        ORDER BY
+            CASE p.status WHEN 1 THEN 0 WHEN 2 THEN 1 ELSE 2 END,
+            COALESCE(p.target_date, '9999-12-31') ASC,
+            p.updated_at DESC,
+            p.id DESC
+    </select>
+
+    <select id="selectPlanDetail" resultType="com.courseshare.learning.vo.LearningPlanDetailVO">
+        SELECT
+        <include refid="planColumns"/>
+        FROM learning_plan p
+        LEFT JOIN (
+            SELECT
+                plan_id,
+                COUNT(*) AS item_count,
+                SUM(completed = 1) AS completed_count
+            FROM learning_plan_item
+            GROUP BY plan_id
+        ) s ON s.plan_id = p.id
+        WHERE p.id = #{planId}
+          AND p.user_id = #{userId}
+    </select>
+
+    <select id="selectPlanItems" resultType="com.courseshare.learning.vo.LearningPlanItemVO">
+        SELECT
+            i.id,
+            i.resource_id,
+            CASE
+                WHEN a.status = 2 AND a.deleted = 0 AND c.status = 1 AND c.deleted = 0
+                    THEN a.title
+                ELSE i.resource_title_snapshot
+            END AS title,
+            i.sort_order,
+            i.completed,
+            i.completed_at,
+            (
+                a.id IS NOT NULL
+                AND a.status = 2
+                AND a.deleted = 0
+                AND c.status = 1
+                AND c.deleted = 0
+            ) AS resource_available
+        FROM learning_plan_item i
+        LEFT JOIN cms_article a ON a.id = i.resource_id
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        WHERE i.plan_id = #{planId}
+        ORDER BY i.sort_order ASC, i.id ASC
+    </select>
+
+    <select id="selectActivePlanIdsContainingResource" resultType="java.lang.Long">
+        SELECT DISTINCT p.id
+        FROM learning_plan p
+        INNER JOIN learning_plan_item i ON i.plan_id = p.id
+        WHERE p.user_id = #{userId}
+          AND p.status = 1
+          AND i.resource_id = #{resourceId}
+    </select>
+
+    <update id="activatePlan">
+        UPDATE learning_plan
+        SET status = 1,
+            updated_at = #{now},
+            version = version + 1
+        WHERE id = #{planId}
+          AND user_id = #{userId}
+          AND status = 2
+    </update>
+
+    <update id="recomputePlanStatus">
+        UPDATE learning_plan p
+        SET p.status = CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM learning_plan_item i WHERE i.plan_id = p.id
+                )
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM learning_plan_item i
+                    WHERE i.plan_id = p.id
+                      AND i.completed = 0
+                )
+                THEN 2
+                ELSE 1
+            END,
+            p.updated_at = CURRENT_TIMESTAMP(3),
+            p.version = p.version + 1
+        WHERE p.id = #{planId}
+          AND p.user_id = #{userId}
+          AND p.status IN (1, 2)
+    </update>
+</mapper>

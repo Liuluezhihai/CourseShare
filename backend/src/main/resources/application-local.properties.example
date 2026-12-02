@@ -3,3 +3,16 @@ jdbc.username=root
 jdbc.password=change-me
 storage.root=D:/CourseShareData/uploads
 
+ai.base-url=http://localhost:11434/v1
+ai.api-key=
+ai.embedding-model=your-embedding-model
+ai.embedding-dimensions=1024
+ai.connect-timeout-ms=3000
+ai.request-timeout-ms=15000
+
+qdrant.enabled=true
+qdrant.url=http://localhost:6333
+qdrant.api-key=
+qdrant.collection=courseshare_resources
+qdrant.top-k=60
+

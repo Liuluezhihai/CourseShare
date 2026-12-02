@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.courseshare.learning.mapper.UserResourceLearningMapper">
+
+    <sql id="learningResourceColumns">
+        a.id,
+        a.title,
+        a.summary,
+        a.category_id,
+        c.name AS category_name,
+        a.author_id,
+        u.nickname AS author_name,
+        a.attachment_name,
+        a.attachment_ext,
+        a.attachment_size,
+        a.status,
+        a.view_count,
+        a.download_count,
+        a.published_at,
+        a.created_at,
+        a.updated_at,
+        a.version,
+        l.status AS learning_status,
+        l.learning_seconds,
+        LEFT(l.note, 240) AS note,
+        l.last_studied_at,
+        l.completed_at,
+        l.version AS learning_version,
+        (
+            a.id IS NOT NULL
+            AND a.status = 2
+            AND a.deleted = 0
+            AND c.status = 1
+            AND c.deleted = 0
+        ) AS resource_available
+    </sql>
+
+    <select id="selectLearningPage" resultType="com.courseshare.learning.vo.LearningResourceVO">
+        SELECT
+        <include refid="learningResourceColumns"/>
+        FROM user_resource_learning l
+        LEFT JOIN cms_article a ON a.id = l.resource_id
+        LEFT JOIN sys_user u ON u.id = a.author_id
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        WHERE l.user_id = #{userId}
+        <if test="query.status != null">
+            AND l.status = #{query.status}
+        </if>
+        <if test="query.keyword != null and query.keyword != ''">
+            AND (
+                a.title LIKE CONCAT('%', #{query.keyword}, '%')
+                OR a.summary LIKE CONCAT('%', #{query.keyword}, '%')
+            )
+        </if>
+        ORDER BY COALESCE(l.last_studied_at, l.updated_at) DESC, l.id DESC
+    </select>
+
+    <select id="selectLearningResource" resultType="com.courseshare.learning.vo.LearningResourceVO">
+        SELECT
+            a.id,
+            a.title,
+            a.summary,
+            a.category_id,
+            c.name AS category_name,
+            a.author_id,
+            u.nickname AS author_name,
+            a.attachment_name,
+            a.attachment_ext,
+            a.attachment_size,
+            a.status,
+            a.view_count,
+            a.download_count,
+            a.published_at,
+            a.created_at,
+            a.updated_at,
+            a.version,
+            l.status AS learning_status,
+            l.learning_seconds,
+            l.note,
+            l.last_studied_at,
+            l.completed_at,
+            l.version AS learning_version,
+            (
+                a.id IS NOT NULL
+                AND a.status = 2
+                AND a.deleted = 0
+                AND c.status = 1
+                AND c.deleted = 0
+            ) AS resource_available
+        FROM user_resource_learning l
+        LEFT JOIN cms_article a ON a.id = l.resource_id
+        LEFT JOIN sys_user u ON u.id = a.author_id
+        LEFT JOIN cms_category c ON c.id = a.category_id
+        WHERE l.user_id = #{userId}
+          AND l.resource_id = #{resourceId}
+    </select>
+
+    <select id="selectSummary" resultType="com.courseshare.learning.vo.LearningSummaryVO">
+        SELECT
+            COALESCE(SUM(l.learning_seconds), 0) AS total_learning_seconds,
+            CAST(COALESCE(SUM(l.status = 1), 0) AS UNSIGNED) AS wish_count,
+            CAST(COALESCE(SUM(l.status = 2), 0) AS UNSIGNED) AS in_progress_count,
+            CAST(COALESCE(SUM(l.status = 3), 0) AS UNSIGNED) AS completed_count,
+            (
+                SELECT COUNT(*)
+                FROM learning_plan p
+                WHERE p.user_id = #{userId}
+                  AND p.status = 1
+            ) AS active_plan_count
+        FROM user_resource_learning l
+        WHERE l.user_id = #{userId}
+    </select>
+
+    <insert id="upsertHeartbeat">
+        INSERT INTO user_resource_learning (
+            user_id,
+            resource_id,
+            status,
+            learning_seconds,
+            last_studied_at,
+            version,
+            created_at,
+            updated_at
+        ) VALUES (
+            #{userId},
+            #{resourceId},
+            2,
+            #{seconds},
+            CURRENT_TIMESTAMP(3),
+            0,
+            CURRENT_TIMESTAMP(3),
+            CURRENT_TIMESTAMP(3)
+        )
+        ON DUPLICATE KEY UPDATE
+            status = IF(status = 3, 3, 2),
+            learning_seconds = learning_seconds + VALUES(learning_seconds),
+            last_studied_at = CURRENT_TIMESTAMP(3),
+            updated_at = CURRENT_TIMESTAMP(3),
+            version = version + 1
+    </insert>
+
+    <insert id="upsertPlanItemStatus">
+        INSERT INTO user_resource_learning (
+            user_id,
+            resource_id,
+            status,
+            learning_seconds,
+            completed_at,
+            version,
+            created_at,
+            updated_at
+        ) VALUES (
+            #{userId},
+            #{resourceId},
+            #{status},
+            0,
+            IF(#{status} = 3, #{now}, NULL),
+            0,
+            CURRENT_TIMESTAMP(3),
+            CURRENT_TIMESTAMP(3)
+        )
+        ON DUPLICATE KEY UPDATE
+            status = #{status},
+            completed_at = IF(#{status} = 3, #{now}, NULL),
+            updated_at = CURRENT_TIMESTAMP(3),
+            version = version + 1
+    </insert>
+</mapper>

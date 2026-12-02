@@ -31,9 +31,11 @@ async function logout() {
           <router-link to="/">首页</router-link>
           <router-link to="/resources">资源库</router-link>
           <router-link to="/discover">发现</router-link>
+          <router-link to="/rankings">榜单</router-link>
+          <router-link to="/my-learning">我的学习</router-link>
           <router-link v-if="auth.isAdmin" to="/admin">控制台</router-link>
           <router-link v-else-if="auth.canAudit" to="/admin/resources">审核中心</router-link>
-          <router-link v-if="auth.canAuthor" to="/author/resources">我的资源</router-link>
+          <router-link v-if="auth.canAuthor" to="/author/resources">创作者</router-link>
         </nav>
 
         <div class="account-actions">

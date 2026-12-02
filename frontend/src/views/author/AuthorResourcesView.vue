@@ -74,7 +74,7 @@ onMounted(load)
   <div class="author-page">
     <div class="page-toolbar">
       <div>
-        <h2>我的学习资源</h2>
+        <h2>创作者内容</h2>
         <p>创建资源后提交审核，审核通过后进入公共资源库。</p>
       </div>
       <el-button type="primary" @click="router.push('/author/resources/new')">新建资源</el-button>

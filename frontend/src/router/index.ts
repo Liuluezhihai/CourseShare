@@ -10,6 +10,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'resources', name: 'resources', component: () => import('../views/ResourceListView.vue') },
       { path: 'resources/:id', name: 'resource-detail', component: () => import('../views/ResourceDetailView.vue') },
       { path: 'discover', name: 'discover', component: () => import('../views/DiscoverView.vue') },
+      { path: 'rankings', name: 'rankings', component: () => import('../views/RankingsView.vue') },
       { path: 'my-learning', name: 'my-learning', component: () => import('../views/MyLearningView.vue') },
       { path: 'login', name: 'login', component: () => import('../views/LoginView.vue') },
       { path: 'register', name: 'register', component: () => import('../views/RegisterView.vue') },
@@ -66,6 +67,12 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-logs',
         component: () => import('../views/admin/AdminLogsView.vue'),
         meta: { requiresPermission: 'log:view' }
+      },
+      {
+        path: 'recommendations',
+        name: 'admin-recommendations',
+        component: () => import('../views/admin/AdminRecommendationsView.vue'),
+        meta: { requiresPermission: 'recommendation:rebuild' }
       }
     ]
   },

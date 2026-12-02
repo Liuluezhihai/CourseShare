@@ -15,13 +15,14 @@ const workspaceName = computed(() => {
   return '创作中心'
 })
 const pageTitles: Record<string, string> = {
-  'author-resources': '我的资源',
+  'author-resources': '创作者',
   'resource-create': '新建资源',
   'resource-edit': '编辑资源',
   'admin-resources': '资源审核',
   'admin-categories': '分类管理',
   'admin-users': '用户管理',
-  'admin-logs': '操作日志'
+  'admin-logs': '操作日志',
+  'admin-recommendations': '推荐索引'
 }
 const title = computed(() => pageTitles[String(route.name)] || workspaceName.value)
 const userName = computed(() => auth.user?.nickname || auth.user?.username || '')
@@ -29,10 +30,11 @@ const userName = computed(() => auth.user?.nickname || auth.user?.username || ''
 const menuItems = computed(() => {
   const items = [
     { path: '/admin/resources', label: '资源审核', permission: 'resource:audit:list' },
-    { path: '/author/resources', label: '我的资源', permission: 'resource:create:own' },
+    { path: '/author/resources', label: '创作者', permission: 'resource:create:own' },
     { path: '/admin/categories', label: '分类管理', permission: 'category:manage' },
     { path: '/admin/users', label: '用户管理', permission: 'user:manage' },
-    { path: '/admin/logs', label: '操作日志', permission: 'log:view' }
+    { path: '/admin/logs', label: '操作日志', permission: 'log:view' },
+    { path: '/admin/recommendations', label: '推荐索引', permission: 'recommendation:rebuild' }
   ]
   return items.filter(item => auth.can(item.permission))
 })

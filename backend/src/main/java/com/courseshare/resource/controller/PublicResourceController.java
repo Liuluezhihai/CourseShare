@@ -54,7 +54,7 @@ public class PublicResourceController {
     public ResponseEntity<StreamingResponseBody> download(
             @PathVariable Long id,
             HttpServletRequest request) {
-        currentUserService.require(request);
+        Long userId = currentUserService.require(request).id();
         FileService.DownloadFile download = resourceService.prepareDownload(id);
         String filename = download.originalName() == null || download.originalName().isBlank()
                 ? "resource"
@@ -63,7 +63,7 @@ public class PublicResourceController {
             try (InputStream input = Files.newInputStream(download.path())) {
                 input.transferTo(outputStream);
             }
-            resourceService.recordDownload(id);
+            resourceService.recordDownload(id, userId);
         };
 
         long contentLength;

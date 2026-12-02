@@ -1,7 +1,17 @@
 import type {
+  AiChatResponse,
+  AiChatTurn,
   CategoryNode,
   CurrentUser,
   DiscoverResource,
+  EmbeddingStatus,
+  LearningPlan,
+  LearningPlanDetail,
+  LearningResource,
+  LearningSummary,
+  RankedResource,
+  RebuildAccepted,
+  RecommendationFeed,
   OperationLog,
   MyReviewItem,
   PageResult,
@@ -118,6 +128,70 @@ export const discoverApi = {
     get<PageResult<DiscoverResource>>(`/discover/resources${queryString(params)}`)
 }
 
+export const rankingApi = {
+  page: (params: {
+    dimension: string
+    window: string
+    page?: number
+    size?: number
+  }) => get<PageResult<RankedResource>>(`/rankings${queryString(params)}`)
+}
+
+export const recommendationApi = {
+  feed: (params: { page?: number; size?: number }) =>
+    get<RecommendationFeed>(`/recommendations${queryString(params)}`)
+}
+
+export const learningApi = {
+  summary: () => get<LearningSummary>('/me/learning/summary'),
+  resources: (params: { status?: number; keyword?: string; page?: number; size?: number }) =>
+    get<PageResult<LearningResource>>(`/me/learning/resources${queryString(params)}`),
+  detail: (resourceId: number) => get<LearningResource>(`/me/learning/${resourceId}`),
+  optionalDetail: (resourceId: number) =>
+    get<LearningResource>(`/me/learning/${resourceId}`, { suppressErrorToast: true }),
+  update: (
+    resourceId: number,
+    payload: {
+      status?: number
+      learningSeconds?: number
+      note?: string
+      version: number
+    }
+  ) => put<LearningResource>(`/me/learning/${resourceId}`, payload),
+  remove: (resourceId: number) => remove(`/me/learning/${resourceId}`),
+  heartbeat: (resourceId: number, seconds: number) =>
+    post<LearningResource>(`/me/learning/${resourceId}/heartbeat`, { seconds })
+}
+
+export const planApi = {
+  page: (params: { status?: number; page?: number; size?: number }) =>
+    get<PageResult<LearningPlan>>(`/me/plans${queryString(params)}`),
+  detail: (planId: number) => get<LearningPlanDetail>(`/me/plans/${planId}`),
+  create: (payload: { name: string; targetDate?: string }) =>
+    post<LearningPlanDetail>('/me/plans', payload),
+  update: (
+    planId: number,
+    payload: { name: string; targetDate?: string; status: number; version: number }
+  ) => put<LearningPlanDetail>(`/me/plans/${planId}`, payload),
+  archive: (planId: number) => remove(`/me/plans/${planId}`),
+  replaceItems: (planId: number, resourceIds: number[], version: number) =>
+    put<LearningPlanDetail>(`/me/plans/${planId}/items`, { resourceIds, version }),
+  updateItem: (planId: number, resourceId: number, completed: boolean, version: number) =>
+    patch<LearningPlanDetail>(`/me/plans/${planId}/items/${resourceId}`, {
+      completed,
+      version
+    }),
+  encouragement: (planId: number) =>
+    post<{ message: string }>(`/me/plans/${planId}/encouragement`)
+}
+
+export const aiChatApi = {
+  chat: (
+    resourceId: number,
+    payload: { message: string; history: AiChatTurn[] }
+  ) => post<AiChatResponse>(`/resources/${resourceId}/ai-chat`, payload)
+}
+
 export const userApi = {
   page: (params: { keyword?: string; status?: number; page?: number; size?: number }) =>
     get<PageResult<UserListItem>>(`/admin/users${queryString(params)}`),
@@ -130,5 +204,10 @@ export const userApi = {
 export const logApi = {
   page: (params: Record<string, unknown>) =>
     get<PageResult<OperationLog>>(`/admin/logs${queryString(params)}`)
+}
+
+export const adminRecommendationApi = {
+  status: () => get<EmbeddingStatus>('/admin/recommendations/status'),
+  rebuild: () => post<RebuildAccepted>('/admin/recommendations/rebuild-embeddings')
 }
 

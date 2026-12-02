@@ -1,6 +1,10 @@
 import axios, { AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 
+interface RequestOptions extends AxiosRequestConfig {
+  suppressErrorToast?: boolean
+}
+
 const client = axios.create({
   baseURL: `${import.meta.env.BASE_URL}api`,
   withCredentials: true,
@@ -16,14 +20,15 @@ client.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('courseshare:unauthorized'))
     }
     const silent = status === 401 && url.endsWith('/auth/me')
-    if (!silent) {
+    const suppressToast = Boolean((error.config as RequestOptions | undefined)?.suppressErrorToast)
+    if (!silent && !suppressToast) {
       ElMessage.error(error.response?.data?.message || '请求失败，请稍后重试')
     }
     return Promise.reject(error)
   }
 )
 
-export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+export async function get<T>(url: string, config?: RequestOptions): Promise<T> {
   const response = await client.get<{ data: T }>(url, config)
   return response.data.data
 }

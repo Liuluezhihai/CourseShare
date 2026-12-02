@@ -8,6 +8,9 @@ import com.courseshare.category.service.CategoryService;
 import com.courseshare.common.api.PageResult;
 import com.courseshare.common.exception.BusinessException;
 import com.courseshare.common.exception.ErrorCode;
+import com.courseshare.learning.service.LearningActivityService;
+import com.courseshare.recommendation.service.RecommendationIndexService;
+import com.courseshare.recommendation.service.ResourceMetricService;
 import com.courseshare.resource.dto.AuditVersionItem;
 import com.courseshare.resource.dto.BatchPublishRequest;
 import com.courseshare.resource.dto.ResourceQuery;
@@ -40,14 +43,23 @@ public class ResourceService {
     private final CmsArticleMapper articleMapper;
     private final CategoryService categoryService;
     private final FileService fileService;
+    private final LearningActivityService activityService;
+    private final ResourceMetricService metricService;
+    private final RecommendationIndexService recommendationIndexService;
 
     public ResourceService(
             CmsArticleMapper articleMapper,
             CategoryService categoryService,
-            FileService fileService) {
+            FileService fileService,
+            LearningActivityService activityService,
+            ResourceMetricService metricService,
+            RecommendationIndexService recommendationIndexService) {
         this.articleMapper = articleMapper;
         this.categoryService = categoryService;
         this.fileService = fileService;
+        this.activityService = activityService;
+        this.metricService = metricService;
+        this.recommendationIndexService = recommendationIndexService;
     }
 
     public PageResult<ResourceListItemVO> publicPage(ResourceQuery query) {
@@ -89,6 +101,7 @@ public class ResourceService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "资源不存在或尚未发布");
         }
         articleMapper.incrementViewCount(id);
+        metricService.recordView(id);
         detail.setViewCount(detail.getViewCount() + 1);
         return detail;
     }
@@ -180,6 +193,7 @@ public class ResourceService {
         requireVersion(article, version);
         article.setStatus(ResourceStatus.OFFLINE);
         updateOrConflict(article);
+        registerAfterCommit(() -> recommendationIndexService.scheduleDelete(id));
     }
 
     @Transactional
@@ -187,7 +201,10 @@ public class ResourceService {
         CmsArticle article = requireOwned(id, authorId);
         requireStatus(article, ResourceStatus.DELETABLE, "当前状态不能删除资源");
         articleMapper.deleteById(id);
-        registerAfterCommit(() -> fileService.delete(article.getAttachmentPath()));
+        registerAfterCommit(() -> {
+            fileService.delete(article.getAttachmentPath());
+            recommendationIndexService.scheduleDelete(id);
+        });
     }
 
     @Transactional
@@ -202,6 +219,7 @@ public class ResourceService {
         article.setAuditRemark("");
         article.setPublishedAt(now);
         updateOrConflict(article);
+        registerAfterCommit(() -> recommendationIndexService.scheduleSync(id));
     }
 
     @Transactional
@@ -223,6 +241,7 @@ public class ResourceService {
         requireVersion(article, version);
         article.setStatus(ResourceStatus.OFFLINE);
         updateOrConflict(article);
+        registerAfterCommit(() -> recommendationIndexService.scheduleDelete(id));
     }
 
     @Transactional
@@ -230,7 +249,10 @@ public class ResourceService {
         CmsArticle article = requireExisting(id);
         requireStatus(article, ResourceStatus.DELETABLE, "请先下架或完成待审核流程再删除");
         articleMapper.deleteById(id);
-        registerAfterCommit(() -> fileService.delete(article.getAttachmentPath()));
+        registerAfterCommit(() -> {
+            fileService.delete(article.getAttachmentPath());
+            recommendationIndexService.scheduleDelete(id);
+        });
     }
 
     @Transactional
@@ -245,6 +267,9 @@ public class ResourceService {
         if (updated != request.items().size()) {
             throw new BusinessException(ErrorCode.STATE_CONFLICT, "部分资源状态或版本已经变化，请刷新后重试");
         }
+        registerAfterCommit(() -> recommendationIndexService.scheduleSync(
+                request.items().stream().map(AuditVersionItem::id).toList()
+        ));
         return updated;
     }
 
@@ -270,6 +295,14 @@ public class ResourceService {
 
     public void recordDownload(Long id) {
         articleMapper.incrementDownloadCount(id);
+        metricService.recordDownload(id);
+    }
+
+    public void recordDownload(Long id, Long userId) {
+        if (userId != null) {
+            activityService.record(userId, id, LearningActivityService.DOWNLOAD);
+        }
+        recordDownload(id);
     }
 
     private CmsArticle requireOwned(Long id, Long authorId) {

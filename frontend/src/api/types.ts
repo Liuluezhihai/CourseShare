@@ -127,6 +127,60 @@ export interface DiscoverResource extends ResourceListItem {
   popularScore: number
 }
 
+export type RankingDimension = 'popular' | 'downloads' | 'favorites' | 'rating'
+export type RankingWindow = '7d' | '30d' | 'all'
+
+export interface RankedResource extends DiscoverResource {
+  rank: number
+  periodViewCount: number
+  periodDownloadCount: number
+  periodFavoriteCount: number
+  periodRatingCount: number
+  periodAverageRating: number
+  periodReviewLikeCount: number
+  rankingScore: number
+  rankingReason: string
+  window: RankingWindow
+}
+
+export interface RecommendedResource extends DiscoverResource {
+  rank: number
+  recommendationScore: number
+  recommendationReason: string
+  semantic: boolean
+}
+
+export interface RecommendationFeed {
+  resources: PageResult<RecommendedResource>
+  mode: 'semantic' | 'fallback' | 'guest'
+  personalized: boolean
+  message: string
+}
+
+export interface EmbeddingStatus {
+  aiConfigured: boolean
+  qdrantConfigured: boolean
+  rebuilding: boolean
+  totalPublished: number
+  syncedCount: number
+  pendingCount: number
+  failedCount: number
+  embeddingModel?: string
+  dimensions?: number
+  collection: string
+  lastStartedAt?: string
+  lastCompletedAt?: string
+  processed: number
+  rebuildTotal: number
+  rebuildFailed: number
+}
+
+export interface RebuildAccepted {
+  started: boolean
+  totalPublished: number
+  message: string
+}
+
 export interface ReviewItem {
   id: number
   resourceId: number
@@ -161,5 +215,65 @@ export interface MyReviewItem {
   status: number
   createdAt: string
   updatedAt: string
+}
+
+export type LearningStatus = 1 | 2 | 3
+
+export interface LearningSummary {
+  totalLearningSeconds: number
+  wishCount: number
+  inProgressCount: number
+  completedCount: number
+  activePlanCount: number
+}
+
+export interface LearningResource extends ResourceListItem {
+  learningStatus: LearningStatus
+  learningSeconds: number
+  note?: string
+  lastStudiedAt?: string
+  completedAt?: string
+  learningVersion: number
+  resourceAvailable: boolean
+}
+
+export type PlanStatus = 1 | 2 | 3
+
+export interface LearningPlan {
+  id: number
+  name: string
+  targetDate?: string
+  status: PlanStatus
+  version: number
+  itemCount: number
+  completedCount: number
+  progress: number
+  overdue: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LearningPlanItem {
+  id: number
+  resourceId: number
+  title: string
+  sortOrder: number
+  completed: boolean
+  completedAt?: string
+  resourceAvailable: boolean
+}
+
+export interface LearningPlanDetail extends LearningPlan {
+  items: LearningPlanItem[]
+}
+
+export interface AiChatTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AiChatResponse {
+  answer: string
+  suggestedPrompts: string[]
 }
 

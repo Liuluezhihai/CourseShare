@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { categoryApi, discoverApi, resourceApi } from '../api'
+import { categoryApi, rankingApi, resourceApi } from '../api'
 import type { CategoryNode, ResourceListItem } from '../api/types'
 import ResourceCard from '../components/ResourceCard.vue'
 
@@ -19,7 +19,7 @@ async function load() {
     const [categoryData, latestData, popularData] = await Promise.all([
       categoryApi.tree(),
       resourceApi.page({ page: 1, size: 6, sortBy: 'publishedAt' }),
-      discoverApi.page({ sort: 'popular', page: 1, size: 3 })
+      rankingApi.page({ dimension: 'popular', window: '30d', page: 1, size: 3 })
     ])
     categories.value = categoryData
     latest.value = latestData.records
@@ -120,10 +120,10 @@ onMounted(load)
     <div class="page-container">
       <div class="section-heading">
         <div>
-          <h2>全站热门</h2>
-          <p>综合浏览、下载、收藏、评分和评价点赞整理的学习资料。</p>
+          <h2>近 30 天热门</h2>
+          <p>按近 30 天浏览、下载、收藏、评分和评价点赞综合排序。</p>
         </div>
-        <router-link to="/discover" class="more-link">查看发现 →</router-link>
+        <router-link to="/rankings" class="more-link">查看完整榜单 →</router-link>
       </div>
       <div class="popular-list">
         <router-link
